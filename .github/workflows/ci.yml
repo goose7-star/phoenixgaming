@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        env:
+          POSTGRES_USER: phoenix
+          POSTGRES_PASSWORD: phoenix_dev_only
+          POSTGRES_DB: phoenix_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U phoenix" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://phoenix:phoenix_dev_only@localhost:5432/phoenix_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: NODE_ENV=test bun run --cwd apps/api db:migrate
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build
