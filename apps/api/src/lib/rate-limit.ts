@@ -3,6 +3,7 @@
  * Single-instance only — replace the store with Redis/Postgres before running >1 API instance (docs/KNOWN_ISSUES.md).
  */
 type Entry = { count: number; resetAt: number };
+const MAX_KEYS = 50_000;
 
 export class RateLimiter {
   private store = new Map<string, Entry>();
@@ -16,7 +17,14 @@ export class RateLimiter {
     const e = this.store.get(key);
     if (!e || e.resetAt <= now) {
       this.store.set(key, { count: 1, resetAt: now + this.windowMs });
-      if (this.store.size > 50_000) this.sweep(now);
+      if (this.store.size > MAX_KEYS) {
+        this.sweep(now);
+        // Still full of live keys (key rotation attack): evict oldest insertions to bound memory.
+        for (const k of this.store.keys()) {
+          if (this.store.size <= MAX_KEYS * 0.9) break;
+          this.store.delete(k);
+        }
+      }
       return null;
     }
     e.count++;

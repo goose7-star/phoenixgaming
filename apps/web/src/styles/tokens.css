@@ -1,0 +1,106 @@
+/* PHOENIX design tokens — "Ember & Obsidian". Source of truth: docs/DESIGN_SYSTEM.md §2–4.
+   Raw color values live ONLY in this file. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --phx-bg: #09090b;
+  --phx-surface-1: #111114;
+  --phx-surface-2: #17171b;
+  --phx-surface-3: #1f1f25;
+  --phx-surface-4: #2a2a31;
+
+  /* Lines */
+  --phx-line: rgb(255 236 220 / 0.07);
+  --phx-line-strong: rgb(255 236 220 / 0.14);
+
+  /* Text */
+  --phx-text: #f2eeea;
+  --phx-text-2: #b4ada6;
+  --phx-text-3: #7c766f;
+  --phx-on-crimson: #fff;
+
+  /* Brand */
+  --phx-crimson: #e0243f;
+  --phx-crimson-hi: #f2405a;
+  --phx-ember: #ff6a2b;
+  --phx-flare: #ffb45e;
+
+  /* Status */
+  --phx-success: #3fbf8a;
+  --phx-warning: #f2b33d;
+  --phx-danger: #ff4d5e;
+  --phx-info: #6fa8dc;
+
+  /* Rarity */
+  --phx-rarity-common: #9a948e;
+  --phx-rarity-uncommon: #3fbf8a;
+  --phx-rarity-rare: #6fa8dc;
+  --phx-rarity-epic: #e0243f;
+  --phx-rarity-legendary: #ffb45e;
+
+  /* Gradients & tints (derived from brand) */
+  --phx-grad-ember: linear-gradient(90deg, var(--phx-crimson), var(--phx-ember));
+  --phx-grad-ember-v: linear-gradient(180deg, var(--phx-crimson), var(--phx-ember));
+  --phx-crimson-soft: rgb(224 36 63 / 0.14);
+  --phx-ember-soft: rgb(255 106 43 / 0.12);
+  --phx-ember-tint: rgb(255 106 43 / 0.22);
+  --phx-danger-soft: rgb(255 77 94 / 0.12);
+  --phx-success-soft: rgb(63 191 138 / 0.12);
+  --phx-info-soft: rgb(111 168 220 / 0.12);
+  --phx-heat-a: rgb(255 106 43 / 0.16);
+  --phx-heat-b: rgb(224 36 63 / 0.1);
+  --phx-scrim: rgb(0 0 0 / 0.6);
+  --phx-grain-opacity: 0.05;
+
+  /* Typography */
+  --phx-font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --phx-font-text: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --phx-fs-xs: 0.75rem;
+  --phx-fs-sm: 0.875rem;
+  --phx-fs-md: 1rem;
+  --phx-fs-lg: 1.125rem;
+  --phx-fs-xl: 1.375rem;
+  --phx-fs-2xl: 1.75rem;
+  --phx-fs-3xl: 2.25rem;
+  --phx-fs-4xl: clamp(2.5rem, 5vw, 3.75rem);
+
+  /* Space (4px grid) */
+  --phx-s-1: 4px;
+  --phx-s-2: 8px;
+  --phx-s-3: 12px;
+  --phx-s-4: 16px;
+  --phx-s-5: 20px;
+  --phx-s-6: 24px;
+  --phx-s-8: 32px;
+  --phx-s-10: 40px;
+  --phx-s-12: 48px;
+  --phx-s-16: 64px;
+
+  /* Radius & cut */
+  --phx-r-sm: 6px;
+  --phx-r-md: 10px;
+  --phx-r-lg: 14px;
+  --phx-r-pill: 999px;
+  --phx-cut: 10px;
+  --phx-cut-lg: 18px;
+
+  /* Elevation */
+  --phx-shadow-overlay: 0 24px 64px rgb(0 0 0 / 0.55);
+
+  /* Motion */
+  --phx-dur-1: 120ms;
+  --phx-dur-2: 200ms;
+  --phx-dur-3: 320ms;
+  --phx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Layout */
+  --phx-spine-w: 240px;
+  --phx-spine-w-collapsed: 76px;
+  --phx-rail-w: 320px;
+  --phx-content-max: 1200px;
+  --phx-bar-h: 64px;
+  --phx-dock-h: 64px;
+  --phx-touch: 44px;
+  --phx-focus: 0 0 0 2px var(--phx-bg), 0 0 0 4px var(--phx-ember);
+}

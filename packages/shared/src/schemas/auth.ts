@@ -3,10 +3,20 @@ import { USER_ROLES } from '../constants';
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,24}$/;
 
+/** Handles that could impersonate staff or the platform, or collide with routes. Compared case-insensitively. */
+export const RESERVED_USERNAMES = new Set([
+  'admin', 'administrator', 'root', 'system', 'sysadmin', 'mod', 'moderator', 'moderators', 'staff', 'support',
+  'help', 'helpdesk', 'official', 'owner', 'security', 'abuse', 'legal', 'privacy', 'phoenix', 'phoenixgaming',
+  'phoenix_gaming', 'phoenix_official', 'team_phoenix', 'me', 'you', 'api', 'www', 'app', 'null', 'undefined',
+  'deleted', 'anonymous', 'settings', 'signin', 'sign_in', 'join', 'login', 'logout', 'register', 'discover',
+  'squads', 'events', 'communities', 'discussions', 'messages', 'atelier', 'marketplace', 'notifications',
+]);
+
 export const usernameSchema = z
   .string()
   .trim()
-  .regex(USERNAME_RE, { message: 'username.invalid' });
+  .regex(USERNAME_RE, { message: 'username.invalid' })
+  .refine((u) => !RESERVED_USERNAMES.has(u.toLowerCase()), { message: 'username.reserved' });
 
 export const emailSchema = z.email({ message: 'email.invalid' }).trim().toLowerCase().max(254);
 
@@ -15,7 +25,7 @@ export const passwordSchema = z
   .min(10, { message: 'password.tooShort' })
   .max(128, { message: 'password.tooLong' });
 
-export const registerInputSchema = z.object({
+export const registerInputSchema = z.strictObject({
   email: emailSchema,
   username: usernameSchema,
   password: passwordSchema,
@@ -24,7 +34,7 @@ export const registerInputSchema = z.object({
 });
 export type RegisterInput = z.infer<typeof registerInputSchema>;
 
-export const loginInputSchema = z.object({
+export const loginInputSchema = z.strictObject({
   email: emailSchema,
   password: z.string().min(1).max(128),
 });

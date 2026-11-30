@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **v1 — accepted for Phase 1–2** (see ADR-001…ADR-010 in `DECISIONS.md`).
+Status: **v1.1 — accepted for Phase 1–2** (ADR-001…ADR-016 in `DECISIONS.md`; v1.1 folds in the Principal Architect review).
 
 ## 1. Shape: modular monolith
 
@@ -66,12 +66,13 @@ e2e/                         Playwright specs
 Each backend module owns its tables. Other modules call its **service** — never its tables. Dependencies point downward only:
 
 ```
-Layer 0  identity (users, sessions, auth)  ·  platform (reference data: platforms, genres, regions, languages)
-Layer 1  profiles (PHOENIX ID)  ·  games (catalogue)  ·  moderation-core (reports, blocks)  ·  audit
+Layer 0  identity (users, sessions, auth)  ·  platform (reference data)  ·  jobs  ·  media (uploads)
+Layer 1  profiles (PHOENIX ID)  ·  account-settings  ·  games (catalogue)  ·  moderation-core (blocks, reports via
+         resolver registry — never imports content modules)  ·  audit  ·  privacy (export/erasure, ADR-011)
 Layer 2  social-graph (follows)  ·  progression (XP, reputation, achievements)
 Layer 3  feed (posts, comments, reactions)  ·  communities  ·  discussions  ·  squads/teams  ·  messaging
 Layer 4  events/tournaments  ·  notifications (consumes events from all)  ·  atelier (cosmetics)
-Layer 5  discover/home (read-model aggregation)  ·  admin (orchestrates all)  ·  marketplace (planned)
+Layer 5  search  ·  realtime gateway  ·  discover/home (aggregate each module's exported query surface)  ·  admin (orchestrates all)  ·  marketplace (planned)
 ```
 
 | Module | Depends on | Emits domain events |
@@ -93,7 +94,9 @@ Layer 5  discover/home (read-model aggregation)  ·  admin (orchestrates all)  �
 | home/discover | read-only over the above | — |
 | admin | all services, audit | audit.* |
 
-**Domain events** go through an in-process typed bus (`lib/events.ts`). Handlers must be idempotent. When we add a queue (Phase 4+), the bus becomes an outbox table + worker without changing publishers.
+**Domain events** use a transactional outbox (ADR-013): the publisher inserts the event in its own transaction, and a dispatcher delivers it at least once to idempotent handlers. Event contracts live in `packages/shared`. Notifications store a snapshot (i18n key + data), never join back into content tables.
+
+**Boundary rules (ADR-014/016):** cross-module imports only through `modules/<m>/index.ts`. Counters live in the owning module's tables, not in `profiles`. The single upward call is registration (identity → profiles.createProfile).
 
 ## 4. API design
 - REST, JSON, versioned under `/api/v1`. Resource-oriented paths, plural nouns.

@@ -8,20 +8,19 @@ import { rateLimit } from '../../http/middleware';
 import { parseJson } from '../../http/validate';
 import { getOwnProfile } from '../profiles/service';
 import { login, register, toMe } from './service';
-import { createSession, deleteSession, SESSION_COOKIE } from './sessions';
+import { AppError } from '../../http/errors';
+import { RateLimiter } from '../../lib/rate-limit';
+
+/** Per-account throttle against distributed credential stuffing (complements the per-IP limit). */
+export const accountLoginLimiter = new RateLimiter(20, 15 * 60_000);
+import { createSession, deleteSession, SESSION_COOKIE, sessionCookieOptions } from './sessions';
 
 async function startSession(c: Context<AppEnv>, user: SessionUser) {
   // Always a fresh session on authentication (prevents fixation); drop any previous one from this browser.
   const previous = c.get('sessionId');
   if (previous) await deleteSession(previous);
   const s = await createSession(user.id, { ip: c.get('clientIp'), userAgent: c.req.header('user-agent') });
-  setCookie(c, SESSION_COOKIE, s.token, {
-    httpOnly: true,
-    secure: config.isProd,
-    sameSite: 'Lax',
-    path: '/',
-    expires: s.expiresAt,
-  });
+  setCookie(c, SESSION_COOKIE, s.token, sessionCookieOptions(s.expiresAt));
   return { me: toMe(user), profile: await getOwnProfile(user) };
 }
 
@@ -33,6 +32,8 @@ export const identityRoutes = new Hono<AppEnv>()
   })
   .post('/auth/login', rateLimit('login', 10, 60_000), async (c) => {
     const input = await parseJson(c, loginInputSchema);
+    const retry = accountLoginLimiter.hit(`acct:${input.email}`);
+    if (retry !== null) throw new AppError('RATE_LIMITED', 'Too many requests', undefined, { 'Retry-After': String(retry) });
     const user = await login(input);
     return c.json(await startSession(c, user));
   })

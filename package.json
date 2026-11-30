@@ -15,10 +15,11 @@
     "test": "bun run --cwd apps/api test && bun run --cwd packages/shared test",
     "typecheck": "bun run --filter '*' typecheck",
     "build": "bun run --cwd apps/web build",
-    "e2e": "bunx playwright test"
+    "e2e": "playwright test"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
-    "@types/bun": "^1.4.5"
+    "@playwright/test": "1.63.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "5.9.3"
   }
 }

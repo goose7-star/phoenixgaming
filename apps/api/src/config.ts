@@ -7,14 +7,15 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url().default('postgres://phoenix:phoenix_dev_only@localhost:5432/phoenix_dev'),
   TEST_DATABASE_URL: z.string().url().default('postgres://phoenix:phoenix_dev_only@localhost:5432/phoenix_test'),
   /** Exact origin of the web app, used for CSRF Origin checks and CORS. */
-  APP_ORIGIN: z.string().url().default('http://localhost:5173'),
+  APP_ORIGIN: z.string().url().default('http://localhost:5173').transform((v) => new URL(v).origin),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
-  /** Behind a trusted reverse proxy, read client IP from X-Forwarded-For. */
-  TRUST_PROXY: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  /**
+   * Number of trusted reverse proxies in front of the API that append to X-Forwarded-For.
+   * 0 = use the socket address. The client IP is taken counting from the RIGHT (never the
+   * client-controlled leftmost entry).
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 });
 
 function load() {

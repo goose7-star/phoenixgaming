@@ -1,10 +1,11 @@
 import { levelFromXp, type Profile, type ProfileStub, type UpdateProfileInput } from '@phoenix/shared';
-import { eq, sql } from 'drizzle-orm';
+import { eq, type SQL } from 'drizzle-orm';
+import { eqLower } from '../../db/helpers';
 import { db, type Tx } from '../../db/client';
 import { profiles, users } from '../../db/schema';
 import type { SessionUser } from '../../http/context';
 import { AppError } from '../../http/errors';
-import { canViewProfile } from './policy';
+import { canViewProfile, isStaff } from './policy';
 
 type Row = {
   userId: string;
@@ -35,7 +36,7 @@ function toProfile(r: Row, viewer: SessionUser | null): Profile {
   };
 }
 
-async function loadRow(where: ReturnType<typeof eq>, tx: Tx | typeof db = db): Promise<Row | undefined> {
+async function loadRow(where: SQL, tx: Tx | typeof db = db): Promise<Row | undefined> {
   const rows = await tx
     .select({ userId: users.id, username: users.username, createdAt: users.createdAt, status: users.status, p: profiles })
     .from(users)
@@ -56,18 +57,13 @@ export async function getOwnProfile(user: SessionUser): Promise<Profile> {
 }
 
 export async function getProfileByUsername(username: string, viewer: SessionUser | null): Promise<Profile | ProfileStub> {
-  const row = await loadRow(sql`lower(${users.username}) = lower(${username})` as ReturnType<typeof eq>);
-  // Suspended/banned/deleted accounts are indistinguishable from missing ones for non-staff viewers.
-  if (!row || (row.status !== 'active' && viewer?.id !== row.userId)) throw new AppError('NOT_FOUND', 'Player not found');
+  const row = await loadRow(eqLower(users.username, username));
+  // Suspended/banned/deleted accounts are indistinguishable from missing ones, except for staff (moderation).
+  if (!row || (row.status !== 'active' && !isStaff(viewer))) throw new AppError('NOT_FOUND', 'Player not found');
   if (!canViewProfile(viewer, { userId: row.userId, visibility: row.p.visibility })) {
-    return {
-      userId: row.userId,
-      username: row.username,
-      displayName: row.p.displayName,
-      avatarUrl: row.p.avatarUrl,
-      visibility: row.p.visibility,
-      restricted: true,
-    };
+    // Private: handle only. Members-only (anonymous viewer): name + avatar so the link isn't a dead end.
+    if (row.p.visibility === 'private') return { username: row.username, restricted: true };
+    return { username: row.username, displayName: row.p.displayName, avatarUrl: row.p.avatarUrl, restricted: true };
   }
   return toProfile(row, viewer);
 }

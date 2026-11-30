@@ -3,6 +3,7 @@ import { buildApp } from '../src/app';
 import { config } from '../src/config';
 import { db } from '../src/db/client';
 import { resetRateLimits } from '../src/http/middleware';
+import { accountLoginLimiter } from '../src/modules/identity/routes';
 
 if (!config.isTest || !config.databaseUrl.includes('phoenix_test')) throw new Error('Tests must run against phoenix_test');
 
@@ -12,6 +13,7 @@ export const ORIGIN = config.APP_ORIGIN;
 export async function resetDb() {
   await db.execute(sql`truncate table sessions, profiles, users restart identity cascade`);
   resetRateLimits();
+  accountLoginLimiter.reset();
 }
 
 /** Minimal cookie-jar client around app.request. */

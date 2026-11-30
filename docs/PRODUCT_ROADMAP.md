@@ -8,7 +8,7 @@ Frontend exists · backend works · data persisted · permissions enforced serve
 ## Phase 0 — Project intelligence ✅
 Repo + environment inspection, agent team, CLAUDE.md, docs, architecture, database design, dependency map, roadmap.
 
-## Phase 1 — Brand & design foundation (current)
+## Phase 1 — Brand & design foundation ✅ (2026-11-30)
 | # | Task | Owner | Status |
 |---|---|---|---|
 | 1.1 | Monorepo scaffold (bun workspaces, TS strict, shared package) | orchestrator | ✅ |
@@ -21,6 +21,8 @@ Repo + environment inspection, agent team, CLAUDE.md, docs, architecture, databa
 | 1.8 | Initial PHOENIX ID profile interface | frontend | ✅ |
 | 1.9 | Design review (desktop + mobile screenshots) | creative | ✅ |
 | 1.10 | Auth foundation pulled forward: register/login/logout/me + profile read/update | backend | ✅ |
+| 1.11 | Architecture + security reviews; fixes applied (ADR-011..016) | architect, security | ✅ |
+| 1.12 | E2E suite (desktop + mobile) | QA | ✅ |
 
 ## Phase 2 — Core platform
 Email verification & password reset (needs SMTP provider → owner credentials) · account settings (profile fields, privacy, sessions/devices) · PHOENIX ID complete (favorite games, platforms, region, languages) · media uploads (needs object storage → owner) · follows · social feed: posts, comments, replies, reactions, sharing, edit/delete, reporting · feed ranking v1 (recency + follow graph + engagement decay) · blocks.
@@ -47,7 +49,8 @@ Premium membership, sponsorships, affiliate integrations, marketplace, licensed 
 Security audit · performance audit · full e2e suite · mobile testing · backup restore drill · deployment & recovery runbooks · monitoring/alerting · release checklist · GDPR export/deletion · legal pages.
 
 ## Immediate next tasks (Phase 2 kickoff)
-1. Account settings screen wired to `PATCH /api/v1/me/profile` (done for core fields) + session list.
+0. Foundations from reviews: `lib/ids.ts` (UUIDv7), outbox table + dispatcher (ADR-013), module `index.ts` surfaces + import lint rule (ADR-014), privacy module skeleton (export registry + erasure per ADR-011).
+1. Session/device list + "log out everywhere" in Settings.
 2. Follows (schema + endpoints + profile buttons + counters).
 3. Posts/comments/reactions schema + feed endpoints + Home feed.
 4. Blocks + reports core tables (needed by feed before launch).

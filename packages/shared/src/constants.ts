@@ -51,6 +51,10 @@ export const LANGUAGE_CODES = [
 ] as const;
 export type LanguageCode = (typeof LANGUAGE_CODES)[number];
 
+/** Bump when Terms/Privacy change materially; stored with each account's consent (GDPR Art. 7(1)). */
+export const TERMS_VERSION = '2026-11-30-draft';
+export const MIN_AGE = 16;
+
 export const SUPPORTED_LOCALES = ['en'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 

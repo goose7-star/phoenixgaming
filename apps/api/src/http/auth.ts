@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
-import { getCookie } from 'hono/cookie';
+import { getCookie, setCookie } from 'hono/cookie';
 import { ROLE_RANK, type UserRole } from '@phoenix/shared';
-import { resolveSession, SESSION_COOKIE } from '../modules/identity/sessions';
+import { resolveSession, SESSION_COOKIE, sessionCookieOptions } from '../modules/identity/sessions';
 import type { AppEnv, SessionUser } from './context';
 import { AppError } from './errors';
 
@@ -13,6 +13,8 @@ export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     if (s) {
       c.set('user', s.user);
       c.set('sessionId', s.sessionId);
+      // Keep the browser cookie in step with the sliding server-side expiry.
+      if (s.renewedExpiresAt) setCookie(c, SESSION_COOKIE, token, sessionCookieOptions(s.renewedExpiresAt));
     }
   }
   await next();

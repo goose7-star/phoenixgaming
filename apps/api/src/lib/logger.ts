@@ -12,6 +12,28 @@ function log(level: Level, msg: string, fields: Record<string, unknown> = {}) {
   else console.log(line);
 }
 
+/**
+ * Error fields that are safe to log. Drizzle query errors embed SQL parameters (emails, password
+ * hashes, user text) in their message, so the message line is never logged — only name, pg code,
+ * constraint and the stack frames.
+ */
+export function safeErrorFields(err: unknown): Record<string, unknown> {
+  if (!(err instanceof Error)) return { errType: typeof err };
+  let pg: { code?: string; constraint_name?: string } | undefined;
+  let cur: unknown = err;
+  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i++) {
+    const o = cur as { code?: unknown; constraint_name?: string; cause?: unknown };
+    if (typeof o.code === 'string') pg = { code: o.code, constraint_name: o.constraint_name };
+    cur = o.cause;
+  }
+  return {
+    errName: err.name,
+    pgCode: pg?.code,
+    constraint: pg?.constraint_name,
+    stack: err.stack?.split('\n').filter((l) => l.trimStart().startsWith('at ')).slice(0, 12).join('\n'),
+  };
+}
+
 export const logger = {
   debug: (m: string, f?: Record<string, unknown>) => log('debug', m, f),
   info: (m: string, f?: Record<string, unknown>) => log('info', m, f),

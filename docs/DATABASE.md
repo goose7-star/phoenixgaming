@@ -5,6 +5,7 @@ PostgreSQL 16 · Drizzle ORM · migrations in `apps/api/src/db/migrations` (gene
 Legend: ✅ implemented (migration exists) · 🟡 designed, next phase · ⚪ planned
 
 ## Conventions
+- Decisions: ADR-011 (anonymise-in-place erasure, RESTRICT FKs for authored content), ADR-012 (typed reaction/bookmark tables), ADR-013 (outbox), ADR-015 (UUIDv7 for high-volume tables, DB CHECKs, `eqLower`).
 - PK `id uuid default gen_random_uuid()`. Public handles (`username`, `slug`) are separate unique columns.
 - `created_at timestamptz not null default now()`, `updated_at` on mutable tables (set by the service layer).
 - Case-insensitive uniqueness via unique index on `lower(col)`.
@@ -14,23 +15,31 @@ Legend: ✅ implemented (migration exists) · 🟡 designed, next phase · ⚪ p
 - Counters (followers, reactions) are **denormalised caches** updated transactionally; the source of truth stays in the relation table.
 - Every list query has a supporting index; cursor pagination uses `(created_at, id)` composite ordering.
 
+## Migrations applied
+| # | Name | Contents |
+|---|---|---|
+| 0000 | identity_profiles_foundation | users, sessions, profiles, platforms, genres, enums |
+| 0001 | identity_db_checks | username format + lowercase email CHECKs |
+| 0002 | consent_and_session_cap | consent columns, session absolute expiry (with backfill) |
+
 ## Layer 0 — identity & platform
 
 ### `users` ✅
 | column | type | notes |
 |---|---|---|
 | id | uuid pk | |
-| email | text not null | unique on `lower(email)`; never exposed publicly |
+| email | text not null | unique on `lower(email)`; CHECK stored lowercase; never exposed publicly |
 | email_verified_at | timestamptz null | |
 | password_hash | text not null | argon2id (Bun.password) |
-| username | text not null | unique on `lower(username)`, 3–24 chars `[a-zA-Z0-9_]`, the public PHOENIX handle |
+| username | text not null | unique on `lower(username)`; CHECK `^[A-Za-z0-9_]{3,24}$` (migration 0001) |
 | role | `user_role` enum | `member` · `moderator` · `admin` · `owner` (platform-level RBAC) |
 | status | `account_status` enum | `active` · `suspended` · `banned` · `deleted` |
 | locale | text not null default 'en' | BCP-47 |
+| terms_accepted_at, terms_version | timestamptz / text not null | consent evidence (migration 0002) |
 | created_at / updated_at / last_login_at | timestamptz | |
 
 ### `sessions` ✅
-`id uuid pk`, `user_id → users (cascade)`, `token_hash text unique` (SHA-256 of 32-byte random token), `created_at`, `last_seen_at`, `expires_at`, `ip inet null`, `user_agent text null`. Index `(user_id)`, `(expires_at)` for cleanup.
+`id uuid pk`, `user_id → users (cascade)`, `token_hash text unique` (SHA-256 of 32-byte random token), `created_at`, `last_seen_at`, `expires_at` (sliding), `absolute_expires_at` (90-day cap), `ip inet null`, `user_agent text null`. Expired rows purged hourly. Index `(user_id)`, `(expires_at)` for cleanup.
 
 ### `email_verification_tokens` / `password_reset_tokens` 🟡
 `token_hash` unique, `user_id`, `expires_at`, `used_at`. Single use, 30 min (reset) / 48 h (verify).
@@ -54,9 +63,7 @@ Legend: ✅ implemented (migration exists) · 🟡 designed, next phase · ⚪ p
 | platforms | text[] default '{}' | platform ids (validated in service) |
 | play_style | `play_style` enum null | `casual` · `competitive` · `both` |
 | visibility | `profile_visibility` enum | `public` · `members` · `private` |
-| xp | integer default 0 check ≥ 0 | written only by progression service |
-| reputation | integer default 0 | written only by progression service |
-| equipped_frame_id / equipped_banner_id / equipped_theme_id | uuid null | → atelier items (Phase 6) |
+| xp, reputation | integer default 0 | **transitional** — read-only zeros; move to progression-owned `user_progress` when that module lands (ADR-014) |
 | updated_at | timestamptz | |
 Level is **derived** from XP by a shared formula (not stored) to avoid drift.
 
@@ -68,23 +75,24 @@ Level is **derived** from XP by a shared formula (not stored) to avoid drift.
 
 ### Moderation core 🟡
 - `user_blocks(blocker_id, blocked_id, created_at)` pk both; check blocker ≠ blocked. Consulted by feed, messaging, follows, squads.
-- `reports(id, reporter_id, target_type enum, target_id uuid, reason enum, details text, status enum open|reviewing|actioned|dismissed, handled_by, handled_at, created_at)`. Index `(status, created_at)`, `(target_type, target_id)`.
+- `reports(id, reporter_id, target_type enum, target_id uuid, target_owner_id, content_snapshot jsonb, reason enum, details text, status enum open|reviewing|actioned|dismissed, handled_by, handled_at, created_at)`. Index `(status, created_at)`, `(target_type, target_id)`.
 - `moderation_actions(id, actor_id, target_user_id, action enum warn|mute|suspend|ban|content_remove, reason, expires_at, report_id null, created_at)`.
 
 ### `audit_log` 🟡
 `id bigserial`, `actor_id null`, `action text`, `target_type`, `target_id`, `metadata jsonb` (no secrets), `ip inet`, `created_at`. Append-only (no UPDATE/DELETE grants for the app role in production).
 
 ## Layer 2
-- `follows(follower_id, followee_id, created_at)` 🟡 pk both, check ≠, index `(followee_id, created_at)`. Counters on `profiles.followers_count/following_count` (to add with the module).
+- `follows(follower_id, followee_id, created_at)` 🟡 pk both, check ≠, index `(followee_id, created_at)`. Counters in social-graph-owned `user_social_counts` (ADR-014).
 - `xp_events(id, user_id, source_type, source_id, amount, created_at)` ⚪ unique `(user_id, source_type, source_id)` → idempotent awards, anti-farming caps per day enforced in service.
 - `achievements(id text pk, name_key, description_key, icon, xp_reward, rarity)` ⚪ · `user_achievements(user_id, achievement_id, unlocked_at)` ⚪.
 
 ## Layer 3
-- **Feed** 🟡: `posts(id, author_id, community_id null, game_id null, body text ≤ 5000, visibility, media jsonb, edited_at, deleted_at, created_at, reaction_count, comment_count, share_of_post_id null)` index `(author_id, created_at desc)`, `(community_id, created_at desc)`; `comments(id, post_id cascade, author_id, parent_id null (one level of replies), body, edited_at, deleted_at, created_at)`; `reactions(target_type, target_id, user_id, kind enum, created_at)` pk `(target_type, target_id, user_id)`.
+- **Feed** 🟡: `posts(id, author_id, community_id null, game_id null, body text ≤ 5000, visibility, media jsonb, edited_at, deleted_at, created_at, reaction_count, comment_count, share_of_post_id null)` index `(author_id, created_at desc)`, `(community_id, created_at desc)`; `comments(id, post_id cascade, author_id, parent_id null (one level of replies), body, edited_at, deleted_at, created_at)`; `post_reactions(post_id, user_id, kind, created_at)` and `comment_reactions(...)` with real FKs (ADR-012).
 - **Communities** ⚪: `communities(id, slug, name, description, visibility public|private, game_id null, owner_id, branding jsonb, rules jsonb, member_count, created_at)`, `community_members(community_id, user_id, role owner|moderator|member, joined_at, status active|pending|banned)`, `community_channels(id, community_id, name, kind announcements|discussion, position)`.
 - **Discussions** ⚪: `discussion_categories(id text pk, position)` seeded (General Gaming, MMORPG, RPG/ARPG, FPS, MOBA, Strategy, Survival, Indie, Guides & Tutorials, Reviews, Hardware & Setup, Looking for Players); `threads(id, category_id, community_id null, game_id null, author_id, title, body, tags text[], reply_count, last_reply_at, pinned, locked, deleted_at, search tsvector)`; `thread_replies`; `bookmarks(user_id, target_type, target_id)`.
 - **Squads & teams** ⚪: `teams(id, slug, name, tag, game_id, owner_id, recruiting bool, …)`, `team_members(team_id, user_id, role owner|captain|member|sub, joined_at)`, `recruitment_posts(id, author_id, team_id null, game_id, platforms[], region, languages[], rank_min/max text, experience, mode casual|competitive, slots, status open|filled|closed, expires_at)`, `recruitment_applications(id, post_id, applicant_id, message, status pending|accepted|declined|withdrawn)`, `team_invites(id, team_id, invitee_id, inviter_id, status, expires_at)`.
-- **Messaging** ⚪: `conversations(id, kind direct|group, created_at)`, `conversation_members(conversation_id, user_id, last_read_message_id, muted, joined_at)`, `messages(id, conversation_id, sender_id, body ≤ 4000, created_at, edited_at, deleted_at)` index `(conversation_id, created_at desc)`. Direct conversations unique per user pair via `direct_key` (sorted pair). Messages readable only by members — enforced in service and covered by tests.
+- **Messaging** ⚪: `conversations(id, kind direct|group, created_at)`, `conversation_members(conversation_id, user_id, last_read_message_id (UUIDv7, ordered), muted, joined_at, left_at)`, `messages(id, conversation_id, sender_id, body ≤ 4000, created_at, edited_at, deleted_at)` index `(conversation_id, created_at desc)`. Direct conversations unique per user pair via `direct_key` (sorted pair). Messages readable only by members — enforced in service and covered by tests. Staff never browse DMs: moderators see only the snapshot attached to a report, and each access is audit-logged. Notification/email/push payloads never contain message bodies.
+- **Outbox** 🟡: `outbox(id uuid v7, type, payload jsonb, created_at, processed_at, attempts)` (ADR-013).
 
 ## Layer 4–5
 - **Notifications** ⚪: `notifications(id, user_id, type, actor_id null, target_type, target_id, data jsonb, read_at, created_at)` index `(user_id, read_at, created_at desc)`; `notification_preferences(user_id, type, in_app bool, email bool)`.

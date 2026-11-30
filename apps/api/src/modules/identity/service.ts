@@ -1,5 +1,6 @@
-import type { LoginInput, Me, RegisterInput } from '@phoenix/shared';
-import { eq, sql } from 'drizzle-orm';
+import { TERMS_VERSION, type LoginInput, type Me, type RegisterInput } from '@phoenix/shared';
+import { eq } from 'drizzle-orm';
+import { eqLower } from '../../db/helpers';
 import { db } from '../../db/client';
 import { users } from '../../db/schema';
 import type { SessionUser } from '../../http/context';
@@ -39,7 +40,7 @@ export async function register(input: RegisterInput): Promise<SessionUser> {
   const passwordHash = await hashPassword(input.password);
   try {
     return await db.transaction(async (tx) => {
-      const [u] = await tx.insert(users).values({ email: input.email, username: input.username, passwordHash }).returning();
+      const [u] = await tx.insert(users).values({ email: input.email, username: input.username, passwordHash, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }).returning();
       await createProfile(tx, u!.id, u!.username);
       return toSessionUser(u!);
     });
@@ -55,7 +56,7 @@ export async function register(input: RegisterInput): Promise<SessionUser> {
 }
 
 export async function login(input: LoginInput): Promise<SessionUser> {
-  const [u] = await db.select().from(users).where(sql`lower(${users.email}) = ${input.email}`).limit(1);
+  const [u] = await db.select().from(users).where(eqLower(users.email, input.email)).limit(1);
   if (!u) {
     await verifyPassword(input.password, await getDummyHash()); // equalise timing
     throw new AppError('UNAUTHENTICATED', 'Email or password is incorrect');
@@ -63,7 +64,7 @@ export async function login(input: LoginInput): Promise<SessionUser> {
   if (!(await verifyPassword(input.password, u.passwordHash)))
     throw new AppError('UNAUTHENTICATED', 'Email or password is incorrect');
   if (u.status !== 'active') throw new AppError('ACCOUNT_RESTRICTED', 'Account restricted');
-  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, u.id));
+  await db.update(users).set({ lastLoginAt: new Date(), updatedAt: new Date() }).where(eq(users.id, u.id));
   return toSessionUser(u);
 }
 

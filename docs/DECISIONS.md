@@ -45,3 +45,40 @@ Format: context → decision → consequences → alternatives. Accepted ADRs ar
 
 ## ADR-010 — Model routing for the AI team (accepted)
 See AGENT_ROLES.md. Sonnet default for engineering, Haiku for research/docs/routine infra, Opus only for escalation categories.
+
+---
+ADR-011 … ADR-016 came out of the Principal Architect review on 2026-11-30 and were accepted by the orchestrator.
+
+## ADR-011 — Anonymise-in-place erasure; restrictive FKs for authored content (accepted)
+**Context:** Soft-deleting users kept PII and reserved handles forever. A SET NULL + tombstone design would touch every module.
+**Decision:** Account erasure anonymises the `users` row in place: email becomes `deleted+<id>@invalid`, the password hash is replaced, the username is released to `deleted_<shortid>`, and the profile, sessions and private data are deleted. The `users.id` row stays, so authored content renders as "Deleted player". FKs from authored public content use `ON DELETE RESTRICT`; private data uses `CASCADE`.
+**Consequences:** One erasure path and no nullable author columns. A purge job and a legal retention note are required.
+
+## ADR-012 — Typed per-target tables for reactions and bookmarks (accepted)
+**Decision:** `post_reactions` and `comment_reactions` have real FKs. `bookmarks` uses nullable typed FKs with `CHECK (num_nonnulls(...) = 1)`. Only `reports` (which must outlive their targets: snapshot + `target_owner_id` + partial unique dedupe index) and `notifications` (informational soft references) stay polymorphic.
+
+## ADR-013 — Transactional outbox for domain events (accepted; supersedes ADR-009)
+**Decision:** Publishers insert an `outbox` row (UUIDv7 id, type, payload) in the same transaction as the change. An in-process dispatcher drains it and delivers at least once; handlers are idempotent via event id. Event contracts live in `packages/shared`. This is introduced with the first publishing module (follows/feed, Phase 2).
+
+## ADR-014 — Module-boundary enforcement and ownership corrections (accepted)
+**Decision:**
+- Modules import each other only through `modules/<m>/index.ts`, enforced by a lint rule once the second consuming module lands.
+- XP and reputation move to a progression-owned `user_progress` table when progression is built. The `profiles` columns are read-only zeros until then and are never written.
+- Follower counts live in social-graph's `user_social_counts`.
+- Equipped cosmetics live in atelier's `user_equipped`.
+- Moderation-core uses a registry: content modules register `ReportTargetResolver` and `ContentRemover` at boot, so moderation-core never imports them.
+- Communities exposes membership and role checks only; feed owns community-post listing.
+- New modules added to the map: media, search, privacy (GDPR), jobs, realtime, account settings.
+
+## ADR-015 — Identifier and identity-lookup conventions (accepted)
+**Decision:**
+- UUIDv7, generated in `lib/ids.ts`, for high-volume, time-ordered tables (posts, messages, notifications, outbox, xp_events). `users` stays UUIDv4.
+- Keep `lower()` unique indexes rather than citext, with DB CHECKs on username and email shape (migration 0001).
+- Use the single `eqLower()` helper for case-insensitive lookups.
+- Client IP is read from the right of X-Forwarded-For using `TRUST_PROXY_HOPS`.
+- Per-account login throttle in addition to the per-IP throttle.
+- Postgres `statement_timeout` is 15 s.
+
+## ADR-016 — Registration is an identity→profiles orchestration exception (accepted)
+**Context:** Creating a user and their PHOENIX ID must be atomic.
+**Decision:** The identity module calls `profiles.createProfile(tx)` inside the registration transaction and reads the own profile for auth responses. This is the only permitted upward call. Profiles never imports identity internals beyond the `users` table join for the public handle.

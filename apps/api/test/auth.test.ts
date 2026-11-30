@@ -141,3 +141,22 @@ describe('CSRF origin check', () => {
     expect((await new Client().req('GET', '/health', undefined, { origin: 'https://evil.example' })).status).toBe(200);
   });
 });
+
+describe('client IP derivation', () => {
+  test('takes the entry added by the trusted proxy, not the spoofable leftmost one', async () => {
+    const { clientIpFromXff } = await import('../src/http/middleware');
+    expect(clientIpFromXff('6.6.6.6, 203.0.113.9', 1)).toBe('203.0.113.9');
+    expect(clientIpFromXff('6.6.6.6, 203.0.113.9, 10.0.0.2', 2)).toBe('203.0.113.9');
+    expect(clientIpFromXff(undefined, 1)).toBeUndefined();
+  });
+});
+
+describe('per-account login throttle', () => {
+  test('locks an account after repeated failures regardless of IP', async () => {
+    const { u } = await registered();
+    const { accountLoginLimiter } = await import('../src/modules/identity/routes');
+    for (let i = 0; i < 20; i++) accountLoginLimiter.hit(`acct:${u.email}`);
+    const r = await new Client().req('POST', '/auth/login', { email: u.email, password: u.password });
+    expect(r.status).toBe(429);
+  });
+});
